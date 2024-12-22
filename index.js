@@ -118,6 +118,24 @@ async function run() {
       res.send(result);
     });
 
+    // delete a job from db
+    app.delete('/item/:id', verifyToken, async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) };
+      const result = await allCollection.deleteOne(query);
+      res.send(result);
+    });
+
+    // get a single job data by id from db
+    app.get('/item/:id', async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) };
+      const result = await allCollection.findOne(query);
+      res.send(result);
+    });
+
+    // update an item in db
+
     // Send a ping to confirm a successful connection
     await client.db('admin').command({ ping: 1 });
     console.log(
