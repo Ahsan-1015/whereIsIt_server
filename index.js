@@ -135,6 +135,20 @@ async function run() {
     });
 
     // update an item in db
+    app.put('/item/:id', async (req, res) => {
+      const id = req.params.id;
+      const itemData = req.body;
+      const updated = {
+        $set: itemData,
+      };
+      const query = { _id: new ObjectId(id) };
+      const options = { upsert: true };
+      const result = await allCollection.updateOne(query, updated, options);
+      console.log(result);
+      res.send(result);
+    });
+
+    // save a bid data in db
 
     // Send a ping to confirm a successful connection
     await client.db('admin').command({ ping: 1 });
