@@ -94,6 +94,30 @@ async function run() {
       res.send(result);
     });
 
+    // get all jobs posted by a specific user
+    app.get('/items/:email', verifyToken, async (req, res) => {
+      const email = req.params.email;
+      const decodedEmail = req.user?.email;
+      // console.log('email from token-->', decodedEmail)
+      // console.log('email from params-->', email)
+      if (decodedEmail !== email)
+        return res.status(401).send({ message: 'unauthorized access' });
+      const query = { 'buyer.email': email };
+      const result = await allCollection.find(query).toArray();
+      res.send(result);
+    });
+
+    // get all items posted by a specific user
+    app.get('/myItems/:email', verifyToken, async (req, res) => {
+      const email = req.params.email;
+      const decodedEmail = req.user?.email;
+      if (decodedEmail !== email)
+        return res.status(401).send({ message: 'unauthorized access' });
+      const query = { contactEmail: email };
+      const result = await allCollection.find(query).toArray();
+      res.send(result);
+    });
+
     // Send a ping to confirm a successful connection
     await client.db('admin').command({ ping: 1 });
     console.log(
