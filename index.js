@@ -51,7 +51,7 @@ async function run() {
     const db = client.db('whereIsIt-db');
     const allCollection = db.collection('lost&Found');
     const recoveredCollection = db.collection('recovered');
-    const recoveredItemsCollection = db.collection('recoveredItems');
+    // const recoveredItemsCollection = db.collection('recoveredItems');
 
     // generate jwt
     app.post('/jwt', async (req, res) => {
@@ -95,31 +95,18 @@ async function run() {
       res.send(result);
     });
 
-    // get all jobs posted by a specific user
-    app.get('/items/:email', verifyToken, async (req, res) => {
-      const email = req.params.email;
-      const decodedEmail = req.user?.email;
-      // console.log('email from token-->', decodedEmail)
-      // console.log('email from params-->', email)
-      if (decodedEmail !== email)
-        return res.status(401).send({ message: 'unauthorized access' });
-      const query = { 'buyer.email': email };
-      const result = await allCollection.find(query).toArray();
-      res.send(result);
-    });
-
     // get all items posted by a specific user
     app.get('/myItems/:email', verifyToken, async (req, res) => {
       const email = req.params.email;
       const decodedEmail = req.user?.email;
       if (decodedEmail !== email)
         return res.status(401).send({ message: 'unauthorized access' });
-      const query = { contactEmail: email };
+      const query = { 'recovered.email': email };
       const result = await allCollection.find(query).toArray();
       res.send(result);
     });
 
-    // delete a job from db
+    // delete a item from db
     app.delete('/item/:id', verifyToken, async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
@@ -127,7 +114,7 @@ async function run() {
       res.send(result);
     });
 
-    // get a single job data by id from db
+    // get a single item data by id from db
     app.get('/item/:id', async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
@@ -149,40 +136,58 @@ async function run() {
       res.send(result);
     });
 
-    // save a bid data in db
-    app.post('/add-bid', async (req, res) => {
-      const bidData = req.body;
-      // 0. if a user placed a bid already in this job
-      const query = { email: bidData.email, jobId: bidData.jobId };
+    // save a recovered item in db
+    app.post('/add-recovered', async (req, res) => {
+      const recoveredData = req.body;
+      // 0. if a user placed a recovered already in this item
+      const query = {
+        email: recoveredData.email,
+        itemId: recoveredData.itemId,
+      };
       const alreadyExist = await recoveredCollection.findOne(query);
       console.log('If already exist-->', alreadyExist);
       if (alreadyExist)
         return res
           .status(400)
-          .send('You have already placed a bid on this job!');
+          .send('You have already placed a recovered on this item!');
       // 1. Save data in recovered collection
 
-      const result = await recoveredCollection.insertOne(bidData);
+      const result = await recoveredCollection.insertOne(recoveredData);
 
-      // 2. Increase bid count in jobs collection
-      const filter = { _id: new ObjectId(bidData.jobId) };
+      // 2. Increase recovered count in all collection
+      const filter = { _id: new ObjectId(recoveredData.itemId) };
       const update = {
         $inc: { bid_count: 1 },
       };
-      const updateBidCount = await allCollection.updateOne(filter, update);
-      console.log(updateBidCount);
+      const updateRecoveredCount = await allCollection.updateOne(
+        filter,
+        update
+      );
+      console.log(updateRecoveredCount);
       res.send(result);
     });
 
-    // save a recovered item in db
-    app.post('/recovered-items', async (req, res) => {
-      const recoveredItem = req.body;
-      const result = await recoveredItemsCollection.insertOne(recoveredItem);
+    // get all recovered for a specific user
+    app.get('/recovered/:email', verifyToken, async (req, res) => {
+      const isRecovered = req.query.recovered;
+      const email = req.params.email;
+      const decodedEmail = req.user?.email;
+      if (decodedEmail !== email)
+        return res.status(401).send({ message: 'unauthorized access' });
+
+      let query = {};
+      if (isRecovered) {
+        query.recovered = email;
+      } else {
+        query.email = email;
+      }
+
+      const result = await recoveredCollection.find(query).toArray();
       res.send(result);
     });
 
-    // update bid status
-    app.patch('/bid-status-update/:id', async (req, res) => {
+    // update recovered item status
+    app.patch('/recovered-status-update/:id', async (req, res) => {
       const id = req.params.id;
       const { status } = req.body;
 
@@ -194,7 +199,7 @@ async function run() {
       res.send(result);
     });
 
-    // get all jobs
+    // get all items with filter, search and sort
     app.get('/all-items', async (req, res) => {
       const filter = req.query.filter;
       const search = req.query.search;
