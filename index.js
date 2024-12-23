@@ -51,6 +51,7 @@ async function run() {
     const db = client.db('whereIsIt-db');
     const allCollection = db.collection('lost&Found');
     const recoveredCollection = db.collection('recovered');
+    const recoveredItemsCollection = db.collection('recoveredItems');
 
     // generate jwt
     app.post('/jwt', async (req, res) => {
@@ -149,6 +150,67 @@ async function run() {
     });
 
     // save a bid data in db
+    app.post('/add-bid', async (req, res) => {
+      const bidData = req.body;
+      // 0. if a user placed a bid already in this job
+      const query = { email: bidData.email, jobId: bidData.jobId };
+      const alreadyExist = await recoveredCollection.findOne(query);
+      console.log('If already exist-->', alreadyExist);
+      if (alreadyExist)
+        return res
+          .status(400)
+          .send('You have already placed a bid on this job!');
+      // 1. Save data in recovered collection
+
+      const result = await recoveredCollection.insertOne(bidData);
+
+      // 2. Increase bid count in jobs collection
+      const filter = { _id: new ObjectId(bidData.jobId) };
+      const update = {
+        $inc: { bid_count: 1 },
+      };
+      const updateBidCount = await allCollection.updateOne(filter, update);
+      console.log(updateBidCount);
+      res.send(result);
+    });
+
+    // save a recovered item in db
+    app.post('/recovered-items', async (req, res) => {
+      const recoveredItem = req.body;
+      const result = await recoveredItemsCollection.insertOne(recoveredItem);
+      res.send(result);
+    });
+
+    // update bid status
+    app.patch('/bid-status-update/:id', async (req, res) => {
+      const id = req.params.id;
+      const { status } = req.body;
+
+      const filter = { _id: new ObjectId(id) };
+      const updated = {
+        $set: { status },
+      };
+      const result = await recoveredCollection.updateOne(filter, updated);
+      res.send(result);
+    });
+
+    // get all jobs
+    app.get('/all-items', async (req, res) => {
+      const filter = req.query.filter;
+      const search = req.query.search;
+      const sort = req.query.sort;
+      let options = {};
+      if (sort) options = { sort: { deadline: sort === 'asc' ? 1 : -1 } };
+      let query = {
+        title: {
+          $regex: search,
+          $options: 'i',
+        },
+      };
+      if (filter) query.category = filter;
+      const result = await allCollection.find(query, options).toArray();
+      res.send(result);
+    });
 
     // Send a ping to confirm a successful connection
     await client.db('admin').command({ ping: 1 });
