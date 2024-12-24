@@ -137,53 +137,162 @@ async function run() {
     });
 
     // save a recovered item in db
+    // app.post('/add-recovered', async (req, res) => {
+    //   const recoveredData = req.body;
+    //   // 0. if a user placed a recovered already in this item
+    //   const query = {
+    //     email: recoveredData.email,
+    //     itemId: recoveredData.itemId,
+    //   };
+    //   const alreadyExist = await recoveredCollection.findOne(query);
+    //   console.log('If already exist-->', alreadyExist);
+    //   if (alreadyExist)
+    //     return res
+    //       .status(400)
+    //       .send('You have already placed a recovered on this item!');
+    //   // 1. Save data in recovered collection
+
+    //   const result = await recoveredCollection.insertOne(recoveredData);
+
+    //   // 2. Increase recovered count in all collection
+    //   const filter = { _id: new ObjectId(recoveredData.itemId) };
+    //   const update = {
+    //     $inc: { bid_count: 1 },
+    //   };
+    //   const updateRecoveredCount = await allCollection.updateOne(
+    //     filter,
+    //     update
+    //   );
+    //   console.log(updateRecoveredCount);
+    //   res.send(result);
+    // });
+
     app.post('/add-recovered', async (req, res) => {
       const recoveredData = req.body;
-      // 0. if a user placed a recovered already in this item
-      const query = {
-        email: recoveredData.email,
-        itemId: recoveredData.itemId,
-      };
-      const alreadyExist = await recoveredCollection.findOne(query);
-      console.log('If already exist-->', alreadyExist);
-      if (alreadyExist)
-        return res
-          .status(400)
-          .send('You have already placed a recovered on this item!');
-      // 1. Save data in recovered collection
-
       const result = await recoveredCollection.insertOne(recoveredData);
-
-      // 2. Increase recovered count in all collection
-      const filter = { _id: new ObjectId(recoveredData.itemId) };
-      const update = {
-        $inc: { bid_count: 1 },
-      };
-      const updateRecoveredCount = await allCollection.updateOne(
-        filter,
-        update
-      );
-      console.log(updateRecoveredCount);
       res.send(result);
     });
 
     // get all recovered for a specific user
+
+    // app.get('/recovered/:email', verifyToken, async (req, res) => {
+    //   const isRecovered = req.query.recovered;
+    //   const email = req.params.email;
+    //   const decodedEmail = req.user?.email;
+    //   if (decodedEmail !== email)
+    //     return res.status(401).send({ message: 'unauthorized access' });
+
+    //   let query = {};
+    //   if (isRecovered) {
+    //     query.recovered = email;
+    //   } else {
+    //     query.email = email;
+    //   }
+
+    //   const result = await recoveredCollection.find(query).toArray();
+    //   res.send(result);
+    // });
+
+    // app.get('/recovered/:email', verifyToken, async (req, res) => {
+    //   try {
+    //     const isRecovered = req.query.recovered; // Query parameter for filtering
+    //     const email = req.params.email; // Email parameter from the route
+    //     const decodedEmail = req.user?.email; // Decoded email from token
+
+    //     // Verify if the email matches the authenticated user
+    //     if (decodedEmail !== email) {
+    //       return res.status(401).send({ message: 'Unauthorized access' });
+    //     }
+
+    //     // Build the query conditionally
+    //     let query = {};
+    //     if (isRecovered === 'true') {
+    //       query['recovered.email'] = email; // Matches recovered items
+    //     } else {
+    //       query['recoveredBy.email'] = email; // Matches items recovered by the user
+    //     }
+
+    //     // Fetch data from MongoDB
+    //     const result = await recoveredCollection.find(query).toArray();
+
+    //     // If no data is found, send an appropriate response
+    //     if (!result.length) {
+    //       return res.status(404).send({ message: 'No recovered items found.' });
+    //     }
+
+    //     // Send the result back to the client
+    //     res.status(200).send(result);
+    //   } catch (error) {
+    //     console.error('Error fetching recovered items:', error);
+    //     res.status(500).send({ message: 'Server error', error: error.message });
+    //   }
+    // });
+
     app.get('/recovered/:email', verifyToken, async (req, res) => {
-      const isRecovered = req.query.recovered;
-      const email = req.params.email;
-      const decodedEmail = req.user?.email;
-      if (decodedEmail !== email)
-        return res.status(401).send({ message: 'unauthorized access' });
+      try {
+        const email = req.params.email; // Get email from route params
+        const decodedEmail = req.user?.email; // Get the decoded email from token
 
-      let query = {};
-      if (isRecovered) {
-        query.recovered = email;
-      } else {
-        query.email = email;
+        // Check if the decoded email matches the requested email
+        if (decodedEmail !== email) {
+          return res.status(401).send({ message: 'Unauthorized access' });
+        }
+
+        // Query the database to find requests where the email is either in 'recovered.email' or 'recoveredBy.email'
+        const query = {
+          $or: [
+            { 'recovered.email': email }, // Items recovered by this user
+            { 'recoveredBy.email': email }, // Items this user has recovered
+          ],
+        };
+
+        const result = await recoveredCollection.find(query).toArray();
+
+        // If no data is found, send an appropriate response
+        if (!result.length) {
+          return res.status(404).send({ message: 'No recovered items found.' });
+        }
+
+        // Send the result back to the client
+        res.status(200).send(result);
+      } catch (error) {
+        console.error('Error fetching recovered items:', error);
+        res.status(500).send({ message: 'Server error', error: error.message });
       }
+    });
 
-      const result = await recoveredCollection.find(query).toArray();
-      res.send(result);
+    // Endpoint to get all requests made by or received by the user
+    app.get('/all-requests/:email', verifyToken, async (req, res) => {
+      try {
+        const email = req.params.email; // The email parameter from the URL
+        const decodedEmail = req.user?.email; // Decoded email from the token
+
+        // Verify if the decoded email matches the provided email
+        if (decodedEmail !== email) {
+          return res.status(401).send({ message: 'Unauthorized access' });
+        }
+
+        // Fetch requests where the user is either the requester or the recipient
+        const result = await recoveredCollection
+          .find({
+            $or: [
+              { 'recovered.email': email }, // Requests made to the user
+              { 'recoveredBy.email': email }, // Requests made by the user
+            ],
+          })
+          .toArray();
+
+        // If no data is found, return a 404 response
+        if (!result.length) {
+          return res.status(404).send({ message: 'No requests found.' });
+        }
+
+        // Send the fetched requests to the client
+        res.status(200).send(result);
+      } catch (error) {
+        console.error('Error fetching requests:', error);
+        res.status(500).send({ message: 'Server error', error: error.message });
+      }
     });
 
     // update recovered item status
